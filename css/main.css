@@ -79,6 +79,7 @@ label input:focus,label select:focus,label textarea:focus,.search-input:focus,.s
 textarea{resize:vertical;line-height:1.5}
 .form-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
 .form-row.two{grid-template-columns:1fr 1fr}
+.form-row-five{grid-template-columns:repeat(5,minmax(110px,1fr))}
 .check-line{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:500;color:#4b5563;margin:10px 0}
 .check-line input{width:auto;margin:0}
 .toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap}
@@ -103,6 +104,7 @@ textarea{resize:vertical;line-height:1.5}
 .tag{display:inline-block;font-size:10px;padding:2px 7px;border-radius:5px;background:var(--brand-soft);color:var(--brand-2);font-weight:600}
 .tag.orange{background:var(--accent-soft);color:#c2410c}
 .tag.green{background:var(--ok-soft);color:var(--ok)}
+.data-table td.inverted{color:var(--danger);font-weight:800;background:var(--danger-soft)}
 
 /* ---------- 工作台 ---------- */
 .kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin-bottom:18px}
@@ -142,6 +144,9 @@ textarea{resize:vertical;line-height:1.5}
 .calc-total .row{display:flex;justify-content:space-between;padding:3px 0;font-size:12.5px}
 .calc-total .grand{border-top:1px solid rgba(255,255,255,.3);margin-top:6px;padding-top:8px;font-size:17px;font-weight:800}
 .calc-note{font-size:11px;color:var(--muted);margin-top:10px;line-height:1.5}
+.calc-alert{background:var(--danger-soft);border:1px solid #fecaca;color:var(--danger);border-radius:8px;padding:8px 10px;font-size:11.5px;font-weight:700;margin-bottom:8px}
+.extra-revenue .panel-head{margin-bottom:12px}
+.extra-revenue .hint{margin-top:8px}
 
 /* ---------- AI ---------- */
 .ai-grid{display:grid;grid-template-columns:340px 1fr;gap:18px;align-items:start}
@@ -180,6 +185,8 @@ textarea{resize:vertical;line-height:1.5}
 .qp-price-card{border:1px solid var(--line);border-radius:8px;padding:12px;text-align:center;background:#fbfcfe}
 .qp-price-card .lbl{font-size:11px;color:var(--muted)}
 .qp-price-card .val{font-size:20px;font-weight:800;color:var(--accent);margin-top:4px;font-variant-numeric:tabular-nums}
+.qp-extra{background:#f6f9fc;border:1px dashed var(--line);border-radius:7px;padding:8px 12px;font-size:11.5px;color:#4b5563;margin-bottom:12px}
+.qp-extra b{color:var(--brand);margin-right:8px}
 .qp-cost-table{width:100%;border-collapse:collapse;font-size:11.5px;margin-top:8px}
 .qp-cost-table th,.qp-cost-table td{border:1px solid var(--line);padding:6px 8px;text-align:left}
 .qp-cost-table th{background:#f2f5f9;color:var(--brand)}
@@ -199,11 +206,32 @@ textarea{resize:vertical;line-height:1.5}
 .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(20px);background:#111827;color:#fff;padding:11px 20px;border-radius:8px;font-size:13px;opacity:0;pointer-events:none;transition:.25s;z-index:200;box-shadow:0 8px 24px rgba(0,0,0,.2)}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 
+/* ---------- 文件导入向导 ---------- */
+.modal.wide{width:min(1080px,100%)}
+.import-drop{border:2px dashed #c7d5e3;border-radius:12px;padding:28px 20px;text-align:center;background:#f8fbfe;cursor:pointer;transition:.15s}
+.import-drop:hover,.import-drop.over{border-color:var(--brand-2);background:var(--brand-soft)}
+.import-drop-icon{font-size:30px;margin-bottom:6px;line-height:1}
+.import-drop strong{color:var(--brand);font-size:14px;display:block;margin-bottom:4px}
+.import-drop .hint{margin:0}
+.import-format-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.import-format-grid>div{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:#fcfdff;font-size:11px;color:var(--muted)}
+.import-format-grid b{display:block;color:var(--brand);font-size:12px;margin-bottom:3px}
+.import-json-row{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:14px;padding-top:12px;border-top:1px dashed var(--line);font-size:12px;color:var(--muted)}
+.import-status{margin-top:12px;font-size:12px;min-height:18px}
+.import-status.working{color:var(--brand-2);font-weight:600}
+.import-status.error{color:var(--danger);font-weight:600}
+.import-toolbar{display:flex;gap:10px;align-items:center;margin-bottom:10px;font-size:12px}
+.import-toolbar .btn-sm{padding:4px 10px}
+.import-preview{font-size:11.5px;min-width:920px}
+.import-preview td{padding:5px 6px}
+.import-preview input,.import-preview select{display:block;width:100%;margin:0;padding:5px 6px;font-size:11px;border:1px solid #d7dee7;border-radius:5px;background:#fff;color:var(--ink)}
+
 /* ---------- 响应式 ---------- */
 @media(max-width:1200px){
   .plan-layout{grid-template-columns:200px 1fr}
   .plan-calc{grid-column:1 / -1}
   .ai-grid{grid-template-columns:1fr}
+  .form-row-five{grid-template-columns:repeat(3,minmax(110px,1fr))}
 }
 @media(max-width:900px){
   .topbar{padding:0 14px}
@@ -225,6 +253,7 @@ textarea{resize:vertical;line-height:1.5}
   .qp-contact{text-align:left}
   .quote-paper{padding:18px 14px}
   .quote-toolbar{gap:10px}
+  .form-row-five{grid-template-columns:1fr 1fr}
 }
 
 /* ---------- 打印：对客报价单 ---------- */

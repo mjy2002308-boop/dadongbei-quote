@@ -36,12 +36,44 @@
     return (item && item.pricing === 'perPerson') || m === 'pax' || m === 'rooms';
   }
 
-  /** 单项金额计算：数量由 mode 自动带出 */
-  function calcItem(item, adults, markup, dayCount) {
+  /** 由行程开始日期 + 第几天推算日期（dayIndex 从 0 开始） */
+  function dateOfDay(startDate, dayIndex) {
+    if (!startDate || !/^\d{4}-\d{2}-\d{2}$/.test(startDate)) return '';
+    var d = new Date(startDate + 'T12:00:00');
+    if (isNaN(d.getTime())) return '';
+    d.setDate(d.getDate() + Math.max(0, num(dayIndex)));
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  /**
+   * 按入住日期从日期阶段价中匹配实际单价。
+   * 返回 null 表示不使用阶段价（保持项目固定价）。
+   */
+  function rateForItem(item, ctx) {
+    if (!item || item.priceMode !== 'byDate') return null;
+    var plans = item.ratePlans;
+    if (!Array.isArray(plans) || !plans.length || !global.Season || !global.Season.matchRate) return null;
+    var quote = (ctx && ctx.quote) || {};
+    var checkIn = item.checkIn || dateOfDay(quote.startDate, ctx && ctx.dayIndex);
+    if (!checkIn) return null;
+    var match = global.Season.matchRate(plans, checkIn, item.weekendDays, item.cost, item.sale);
+    if (!match) return null;
+    return {
+      cost: match.cost,
+      sale: match.sale,
+      label: match.label,
+      date: checkIn,
+      isWeekend: match.isWeekend
+    };
+  }
+
+  /** 单项金额计算：数量由 mode 自动带出；阶段价按入住日期覆盖固定单价 */
+  function calcItem(item, adults, markup, dayCount, ctx) {
     var m = Math.max(1, num(markup) || 1);
     var times = qtyOf(item, adults, dayCount);
-    var unitCost = num(item.cost);
-    var unitSale = num(item.sale) > 0 ? num(item.sale) : unitCost * m;
+    var rated = rateForItem(item, ctx);
+    var unitCost = rated ? rated.cost : num(item.cost);
+    var unitSale = rated ? rated.sale : (num(item.sale) > 0 ? num(item.sale) : unitCost * m);
     var cost = Math.round(unitCost * times * 100) / 100;
     var revenue = Math.round(unitSale * times * 100) / 100;
     var profit = Math.round((revenue - cost) * 100) / 100;
@@ -53,7 +85,11 @@
       unitSale: Math.round(unitSale * 100) / 100,
       times: times,
       mode: normalizeMode(item),
-      inverted: unitSale + 0.005 < unitCost
+      inverted: unitSale + 0.005 < unitCost,
+      priceLabel: rated ? rated.label : '',
+      priceDate: rated ? rated.date : '',
+      isWeekend: rated ? rated.isWeekend : false,
+      byDate: !!rated
     };
   }
 
@@ -89,10 +125,10 @@
       grossProfit: 0
     };
 
-    (quote.days || []).forEach(function (day) {
+    (quote.days || []).forEach(function (day, dayIdx) {
       var dayCost = 0, dayRevenue = 0;
       (day.items || []).forEach(function (item) {
-        var c = calcItem(item, adults, markup, dayCount);
+        var c = calcItem(item, adults, markup, dayCount, { quote: quote, dayIndex: dayIdx });
         if (c.inverted) result.invertedCount++;
         dayCost += c.cost;
         dayRevenue += c.revenue;
@@ -160,6 +196,8 @@
     isVariable: isVariable,
     qtyOf: qtyOf,
     calcItem: calcItem,
+    dateOfDay: dateOfDay,
+    rateForItem: rateForItem,
     extraRevenueOf: extraRevenueOf,
     calcQuote: calcQuote,
     sensitivity: sensitivity,

@@ -151,8 +151,10 @@
     t.innerHTML = '<thead><tr><th>类型</th><th>名称 / 亮点</th><th>城市</th><th class="num">成本价</th><th class="num">对外报价</th><th>计价属性</th><th>单位</th><th>更新</th><th>操作</th></tr></thead><tbody>' +
       (list.length ? list.map(function (r) {
         return '<tr><td><span class="tag">' + Store.RES_TYPE_LABEL[r.type] + '</span></td>' +
-          '<td><strong>' + esc(r.name) + '</strong><div style="font-size:11px;color:#6b7280">' + esc(r.highlights || '') + '</div></td>' +
-          '<td>' + esc(r.city || '') + '</td><td class="num">' + Pricing.money(r.cost, 2) + '</td><td class="num"><strong>' + Pricing.money(r.sale, 2) + '</strong></td>' +
+          '<td><strong>' + esc(r.name) + '</strong>' +
+          (Array.isArray(r.ratePlans) && r.ratePlans.length ? '<span class="tag blue" style="margin-left:6px">📅 ' + r.ratePlans.length + ' 段价</span>' : '') +
+          '<div style="font-size:11px;color:#6b7280">' + esc(r.highlights || '') + '</div></td>' +
+          '<td>' + esc(r.city || '') + '</td><td class="num">' + Pricing.money(r.cost, 2) + (Array.isArray(r.ratePlans) && r.ratePlans.length ? '<div style="font-size:10px;color:#2563eb">按日期</div>' : '') + '</td><td class="num"><strong>' + Pricing.money(r.sale, 2) + '</strong></td>' +
           '<td>' + (Pricing.isVariable(r) ? '<span class="tag orange">变动·随人数</span>' : '<span class="tag green">固定</span>') +
           '<div style="font-size:11px;color:#6b7280;margin-top:3px">数量：' + esc(Pricing.MODE_LABEL[Pricing.normalizeMode(r)] || '手工') + '</div></td>' +
           '<td>' + esc(r.unit || '') + '</td><td>' + esc(r.updatedAt || '') + '</td>' +
@@ -179,6 +181,22 @@
       '<label class="field-label">亮点说明<textarea id="fHigh" rows="2" placeholder="用于报价单展示，如：含双早、步行可达滑雪场">' + esc(r.highlights || '') + '</textarea></label>' +
       '<label class="field-label">标签（用逗号分隔）<input type="text" id="fTags" value="' + esc((r.tags || []).join(',')) + '" placeholder="四星,江景,滑雪"></label>';
 
+    // 日期阶段价明细（导入报价单后自动带入）
+    if (Array.isArray(r.ratePlans) && r.ratePlans.length) {
+      var planRows = r.ratePlans.map(function (p) {
+        var span = (p.spans && p.spans.length ? p.spans : [{ from: p.from, to: p.to }]).map(function (s) {
+          return (s.from || '').slice(5).replace('-', '.') + '–' + (s.to || '').slice(5).replace('-', '.');
+        }).join(' / ');
+        var we = Pricing.num(p.weekendCost) > 0 ? ' / 周末 ' + Pricing.money(p.weekendCost, 2) : '';
+        return '<tr><td>' + esc(p.label || span) + '<div style="font-size:10px;color:#6b7280">' + esc(span) + '</div></td>' +
+          '<td class="num">' + Pricing.money(p.cost, 2) + we + '</td>' +
+          '<td class="num">' + Pricing.money(p.sale, 2) + (Pricing.num(p.weekendSale) > 0 ? ' / 周末 ' + Pricing.money(p.weekendSale, 2) : '') + '</td></tr>';
+      }).join('');
+      body += '<div class="rate-plan-box"><div class="rp-title">📅 日期阶段价（' + r.ratePlans.length + ' 段）· 行程按入住日期自动匹配</div>' +
+        '<div class="table-wrap"><table class="data-table"><thead><tr><th>日期阶段</th><th class="num">成本价</th><th class="num">对外价</th></tr></thead><tbody>' + planRows + '</tbody></table></div>' +
+        '<p class="hint" style="margin:6px 0 0">此资源从报价单导入，价格已按日期阶段完整保存。上方成本/售价为默认展示价，实际算价以入住日期命中的阶段为准。</p></div>';
+    }
+
     openModal(res ? '编辑资源' : '新增资源', body, [
       { label: '取消', cls: 'btn-ghost' },
       {
@@ -199,6 +217,14 @@
             tags: $('#fTags').value.split(/[,，]/).map(function (s) { return s.trim(); }).filter(Boolean),
             updatedAt: Store.todayISO()
           };
+          // 保留报价单导入的日期阶段价
+          if (Array.isArray(r.ratePlans) && r.ratePlans.length) {
+            obj.ratePlans = r.ratePlans;
+            obj.priceMode = r.priceMode;
+            obj.seasonYear = r.seasonYear;
+            obj.roomCount = r.roomCount;
+            obj.bedSpec = r.bedSpec;
+          }
           if (res) db.resources[db.resources.indexOf(res)] = obj;
           else db.resources.push(obj);
           persist(); renderResources();
@@ -214,12 +240,12 @@
       '<div class="import-drop" id="importDrop" role="button" tabindex="0">' +
         '<div class="import-drop-icon">📥</div>' +
         '<strong>拖拽文件到这里，或点击选择文件</strong>' +
-        '<p class="hint">支持 Excel（.xlsx/.xls）、CSV、Word（.docx）、PDF、JSON，自动识别名称 / 成本 / 售价 / 城市等字段</p>' +
+        '<p class="hint">支持 Excel / CSV / Word / PDF / JSON。自动识别「房型 × 日期阶段」报价矩阵，多段价格与平日/周末价完整保留</p>' +
         '<input type="file" id="importFileInput" accept=".xlsx,.xls,.xlsm,.csv,.txt,.docx,.pdf,.json" hidden>' +
       '</div>' +
       '<div class="import-format-grid">' +
-        '<div><b>表格类最准确</b>Excel / CSV 按行列自动映射字段，导入前可逐项修改</div>' +
-        '<div><b>文档类智能提取</b>Word / PDF 优先识别表格，其次按「名称 成本 售价」逐行提取</div>' +
+        '<div><b>📅 酒店报价单专用</b>识别「房型 × 日期段」矩阵，含平日/周末双价、春节/圣诞等节日价，入住时自动匹配</div>' +
+        '<div><b>普通表格也支持</b>Excel / CSV 按行列映射名称、成本、售价等字段，导入前可逐项修改</div>' +
       '</div>' +
       '<div class="import-json-row"><span>原有 JSON 备份文件？</span><button class="btn btn-ghost btn-sm" id="btnImportJsonOld" type="button">选择 JSON 导入</button></div>' +
       '<div id="importStatus" class="import-status"></div>';
@@ -274,10 +300,11 @@
       return '<option value="' + k + '">' + Pricing.MODE_LABEL[k] + '</option>';
     }).join('');
     var rows = items.map(function (r, i) {
+      var rateTag = Array.isArray(r.ratePlans) && r.ratePlans.length ? '<span class="tag blue">📅 ' + r.ratePlans.length + ' 段价</span>' : '';
       return '<tr>' +
         '<td><input type="checkbox" class="imp-check" checked aria-label="选择第' + (i + 1) + '条"></td>' +
         '<td><select class="imp-type">' + typeOpts + '</select></td>' +
-        '<td><input type="text" class="imp-name" value="' + esc(r.name) + '"></td>' +
+        '<td><input type="text" class="imp-name" value="' + esc(r.name) + '">' + rateTag + '</td>' +
         '<td><input type="number" class="imp-cost" min="0" step="0.01" value="' + esc(r.cost) + '"></td>' +
         '<td><input type="number" class="imp-sale" min="0" step="0.01" value="' + esc(r.sale) + '"></td>' +
         '<td><input type="text" class="imp-city" value="' + esc(r.city || '') + '"></td>' +
@@ -301,9 +328,10 @@
       { label: '取消', cls: 'btn-ghost' },
       { label: '确认导入', cls: 'btn-primary', onClick: function () {
         var picked = [];
-        $$('#importTable tbody tr').forEach(function (tr) {
+        $$('#importTable tbody tr').forEach(function (tr, i) {
           if (!tr.querySelector('.imp-check').checked) return;
-          picked.push({
+          var src = items[i] || {};
+          var obj = {
             type: tr.querySelector('.imp-type').value,
             name: tr.querySelector('.imp-name').value.trim(),
             cost: Pricing.num(tr.querySelector('.imp-cost').value),
@@ -314,7 +342,16 @@
             mode: tr.querySelector('.imp-mode').value,
             highlights: tr.querySelector('.imp-high').value.trim(),
             tags: []
-          });
+          };
+          // 保留日期阶段价（报价单导入的核心数据）
+          if (Array.isArray(src.ratePlans) && src.ratePlans.length) {
+            obj.ratePlans = src.ratePlans;
+            obj.priceMode = src.priceMode;
+            obj.seasonYear = src.seasonYear;
+            obj.roomCount = src.roomCount;
+            obj.bedSpec = src.bedSpec;
+          }
+          picked.push(obj);
         });
         if (!picked.length) { toast('请至少勾选一条资源', true); return false; }
         var list = Importer.normalize(picked, Store);
@@ -410,13 +447,15 @@
     $('#dayTitle').value = day.title || '';
     $('#dayNote').value = day.note || '';
     var t = $('#dayItemsTable');
+    var dayIdx = (q.days || []).findIndex(function (d) { return d.id === day.id; });
     t.innerHTML = '<thead><tr><th>项目</th><th>属性</th><th>数量来源</th><th class="num">成本单价</th><th class="num">对外单价</th><th class="num">数量</th><th class="num">单项毛利</th><th>操作</th></tr></thead><tbody>' +
       ((day.items || []).length ? day.items.map(function (it) {
-        var c = Pricing.calcItem(it, q.adults, q.markup, q.days.length);
-        return '<tr><td><strong>' + esc(it.name) + '</strong>' + (it.note ? '<div style="font-size:11px;color:#6b7280">' + esc(it.note) + '</div>' : '') + '</td>' +
+        var c = Pricing.calcItem(it, q.adults, q.markup, q.days.length, { quote: q, dayIndex: dayIdx });
+        var rateInfo = c.byDate ? '<div style="font-size:10px;color:#2563eb">📅 ' + esc(c.priceLabel || '阶段价') + (c.isWeekend ? ' · 周末' : '') + ' · ' + esc(c.priceDate) + '</div>' : '';
+        return '<tr><td><strong>' + esc(it.name) + '</strong>' + (it.note ? '<div style="font-size:11px;color:#6b7280">' + esc(it.note) + '</div>' : '') + rateInfo + '</td>' +
           '<td>' + (Pricing.isVariable(it) ? '<span class="tag orange">变动</span>' : '<span class="tag green">固定</span>') + '</td>' +
           '<td><span class="tag">' + esc(Pricing.MODE_LABEL[c.mode] || '手工') + '</span></td>' +
-          '<td class="num">' + Pricing.money(it.cost, 2) + '</td><td class="num">' + Pricing.money(c.unitSale, 2) + '</td>' +
+          '<td class="num">' + Pricing.money(c.unitCost, 2) + (c.byDate ? '<div style="font-size:10px;color:#2563eb">按日期</div>' : '') + '</td><td class="num">' + Pricing.money(c.unitSale, 2) + '</td>' +
           '<td class="num"><strong>' + c.times + '</strong> ' + esc(it.unit || '') + (c.mode === 'manual' ? '' : '<div style="font-size:10px;color:#0f9d76">自动</div>') + '</td>' +
           '<td class="num' + (c.inverted ? ' inverted' : '') + '">' + Pricing.money(c.profit) + (c.inverted ? ' ⚠' : '') + '</td>' +
           '<td class="actions"><button data-item-edit="' + it.id + '" type="button">编辑</button><button class="del" data-item-del="' + it.id + '" type="button">删</button></td></tr>';
@@ -461,43 +500,72 @@
     var q = getActiveQuote();
     var day = getActiveDay(q);
     if (!day) return;
+    var dayIdx = (q.days || []).findIndex(function (d) { return d.id === day.id; });
+    // 用户可能已改了出发日期但尚未点保存，以界面值为准
+    var startDateInput = $('#planStartDate');
+    if (startDateInput && startDateInput.value) q.startDate = startDateInput.value;
     var list = db.resources.map(function (r) {
-      return '<tr><td><span class="tag">' + Store.RES_TYPE_LABEL[r.type] + '</span></td><td><strong>' + esc(r.name) + '</strong><div style="font-size:11px;color:#6b7280">' + esc(r.highlights || '') + '</div></td><td class="num">' + Pricing.money(r.cost) + '</td><td class="num">' + Pricing.money(r.sale) + '</td><td><button class="btn btn-primary btn-sm" data-pick="' + r.id + '" type="button">添加</button></td></tr>';
+      var rateTag = Array.isArray(r.ratePlans) && r.ratePlans.length ? '<span class="tag blue">📅 ' + r.ratePlans.length + ' 段</span>' : '';
+      return '<tr><td><span class="tag">' + Store.RES_TYPE_LABEL[r.type] + '</span></td><td><strong>' + esc(r.name) + '</strong> ' + rateTag + '<div style="font-size:11px;color:#6b7280">' + esc(r.highlights || '') + '</div></td><td class="num">' + Pricing.money(r.cost) + '</td><td class="num">' + Pricing.money(r.sale) + '</td><td><button class="btn btn-primary btn-sm" data-pick="' + r.id + '" type="button">添加</button></td></tr>';
     }).join('');
-    openModal('从资源库添加项目', '<div class="table-wrap"><table class="data-table"><thead><tr><th>类型</th><th>资源</th><th class="num">成本</th><th class="num">报价</th><th></th></tr></thead><tbody>' + list + '</tbody></table></div>', [{ label: '完成', cls: 'btn-ghost' }]);
+    openModal('从资源库添加项目', '<p class="hint" style="margin-top:0">带 📅 标记的资源含多日期阶段价，添加后按入住日期自动取价。</p><div class="table-wrap"><table class="data-table"><thead><tr><th>类型</th><th>资源</th><th class="num">成本</th><th class="num">报价</th><th></th></tr></thead><tbody>' + list + '</tbody></table></div>', [{ label: '完成', cls: 'btn-ghost' }]);
     $$('#modalBody [data-pick]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         var res = db.resources.filter(function (r) { return r.id === btn.dataset.pick; })[0];
         if (!res) return;
         day.items = day.items || [];
-        day.items.push(makeItemFromResource(res, q));
+        day.items.push(makeItemFromResource(res, q, dayIdx));
         persist(); renderDayDetail(); renderCalcPanel();
         toast('已添加：' + res.name);
       });
     });
   }
 
-  function makeItemFromResource(res, q) {
+  function makeItemFromResource(res, q, dayIndex) {
     var mode = res.mode || Store.defaultMode(res.type);
-    return {
+    var checkIn = dayIndex !== undefined ? Pricing.dateOfDay(q && q.startDate, dayIndex) : '';
+    var hasPlans = Array.isArray(res.ratePlans) && res.ratePlans.length;
+    var item = {
       id: Store.uid('item'), type: res.type, resourceId: res.id, name: res.name,
       cost: Pricing.num(res.cost), sale: Pricing.num(res.sale), qty: 1, mode: mode,
       unit: res.unit || '项', pricing: res.pricing === 'perPerson' ? 'perPerson' : 'fixed',
       note: mode === 'rooms' ? '按人数自动算房间数（2人/间）' : ''
     };
+    if (hasPlans) {
+      item.priceMode = 'byDate';
+      item.ratePlans = res.ratePlans;
+      item.seasonYear = res.seasonYear;
+      item.checkIn = checkIn;
+      item.note = '按入住日期自动匹配阶段价' + (checkIn ? '（' + checkIn + '）' : '');
+    }
+    return item;
   }
 
   function openItemModal(item) {
     var modeOpts = Object.keys(Pricing.MODE_LABEL).map(function (k) {
       return '<option value="' + k + '"' + (Pricing.normalizeMode(item) === k ? ' selected' : '') + '>' + Pricing.MODE_LABEL[k] + '</option>';
     }).join('');
+    var hasPlans = item.priceMode === 'byDate' && Array.isArray(item.ratePlans) && item.ratePlans.length;
     var body =
       '<label class="field-label">项目名称<input type="text" id="iName" value="' + esc(item.name) + '"></label>' +
       '<div class="form-row two"><label>成本单价（元）<input type="number" id="iCost" min="0" step="0.01" value="' + esc(item.cost) + '"></label><label>对外单价（元）<input type="number" id="iSale" min="0" step="0.01" value="' + esc(item.sale) + '"></label></div>' +
       '<div class="form-row two"><label>数量来源<select id="iMode">' + modeOpts + '</select></label><label>数量 / 倍数<input type="number" id="iQty" min="0" step="1" value="' + esc(item.qty) + '"></label></div>' +
       '<p class="hint">按人数＝成团人数 × 倍数；按房间＝⌈人数÷2⌉ × 倍数；按天数＝行程天数 × 倍数；手工＝固定数量。改人数或天数后自动重算。</p>' +
-      '<div class="form-row two"><label>单位<input type="text" id="iUnit" value="' + esc(item.unit || '') + '"></label><label>计价属性<select id="iPricing"><option value="fixed"' + (item.pricing !== 'perPerson' ? ' selected' : '') + '>固定成本</option><option value="perPerson"' + (item.pricing === 'perPerson' ? ' selected' : '') + '>变动成本</option></select></label></div>' +
-      '<label class="field-label">备注<input type="text" id="iNote" value="' + esc(item.note || '') + '"></label>';
+      '<div class="form-row two"><label>单位<input type="text" id="iUnit" value="' + esc(item.unit || '') + '"></label><label>计价属性<select id="iPricing"><option value="fixed"' + (item.pricing !== 'perPerson' ? ' selected' : '') + '>固定成本</option><option value="perPerson"' + (item.pricing === 'perPerson' ? ' selected' : '') + '>变动成本</option></select></label></div>';
+    if (hasPlans) {
+      var opts = item.ratePlans.map(function (p) {
+        var span = (p.spans && p.spans.length ? p.spans : [{ from: p.from, to: p.to }]).map(function (s) {
+          return (s.from || '').slice(5).replace('-', '.') + '–' + (s.to || '').slice(5).replace('-', '.');
+        }).join(' / ');
+        var we = Pricing.num(p.weekendCost) > 0 ? '（平日 ' + Pricing.money(p.cost, 2) + ' / 周末 ' + Pricing.money(p.weekendCost, 2) + '）' : '';
+        return '<option value="' + esc(p.from) + '"' + (item.checkIn && item.checkIn >= p.from && item.checkIn <= p.to ? ' selected' : '') + '>' + esc(p.label || span) + ' ' + esc(span) + we + '</option>';
+      }).join('');
+      body += '<div class="rate-plan-box"><div class="rp-title">📅 入住日期自动匹配阶段价（共 ' + item.ratePlans.length + ' 段）</div>' +
+        '<label class="field-label">选择入住日期<select id="iCheckIn"><option value="">按行程开始日期自动推算</option>' + opts + '</select></label>' +
+        '<label class="field-label">或指定具体日期<input type="date" id="iCheckInDate" value="' + esc(item.checkIn || '') + '"></label>' +
+        '<p class="hint" style="margin:6px 0 0">选定后，系统按该日期命中对应阶段价（含平日/周末双价），上方成本/售价仅作参考。</p></div>';
+    }
+    body += '<label class="field-label">备注<input type="text" id="iNote" value="' + esc(item.note || '') + '"></label>';
     openModal('编辑行程项目', body, [
       { label: '取消', cls: 'btn-ghost' },
       {
@@ -510,6 +578,11 @@
           item.unit = $('#iUnit').value.trim();
           item.pricing = $('#iPricing').value;
           item.note = $('#iNote').value.trim();
+          if (hasPlans) {
+            var dateVal = $('#iCheckInDate').value.trim();
+            var checkIn = dateVal || $('#iCheckIn').value;
+            item.checkIn = checkIn;
+          }
           persist(); renderDayDetail(); renderCalcPanel(); renderQuotePaper();
           toast('项目已更新');
         }
@@ -694,8 +767,9 @@
         '<table class="qp-cost-table"><thead><tr><th>天数</th><th>项目</th><th>属性</th><th class="num">成本</th><th class="num">报价</th><th class="num">毛利</th></tr></thead><tbody>';
       q.days.forEach(function (d, i) {
         (d.items || []).forEach(function (it) {
-          var c = Pricing.calcItem(it, q.adults, q.markup, q.days.length);
-          html += '<tr><td>D' + (i + 1) + '</td><td>' + esc(it.name) + '</td><td>' + (Pricing.isVariable(it) ? '变动' : '固定') + '</td><td class="num">' + Pricing.money(c.cost) + '</td><td class="num">' + Pricing.money(c.revenue) + '</td><td class="num">' + Pricing.money(c.revenue - c.cost) + (c.inverted ? ' ⚠' : '') + '</td></tr>';
+          var c = Pricing.calcItem(it, q.adults, q.markup, q.days.length, { quote: q, dayIndex: i });
+          var rateTag = c.byDate ? '<div style="font-size:10px;color:#2563eb">📅 ' + esc(c.priceLabel || '阶段价') + ' · ' + esc(c.priceDate) + (c.isWeekend ? ' · 周末' : '') + '</div>' : '';
+          html += '<tr><td>D' + (i + 1) + '</td><td>' + esc(it.name) + rateTag + '</td><td>' + (Pricing.isVariable(it) ? '变动' : '固定') + '</td><td class="num">' + Pricing.money(c.cost) + '</td><td class="num">' + Pricing.money(c.revenue) + '</td><td class="num">' + Pricing.money(c.revenue - c.cost) + (c.inverted ? ' ⚠' : '') + '</td></tr>';
         });
       });
       if (st.extraRevenue > 0) {
@@ -773,8 +847,8 @@
 
     $('#btnHelp').addEventListener('click', function () {
       openModal('使用指引 · 4 步上手', '<ol style="padding-left:20px;line-height:2;font-size:13px">' +
-        '<li><strong>资源库</strong>：手动录入，或点「导入」直接上传 Excel / CSV / Word / PDF，自动识别名称、成本、售价并预览确认。</li>' +
-        '<li><strong>日程卡</strong>：新建报价 → 添加天数 → 从资源库添加项目 → 右侧实时看成本、毛利与保本人次。项目可设「数量来源」，改人数/天数后数量自动带出。</li>' +
+        '<li><strong>资源库</strong>：手动录入，或点「导入」上传 Excel / CSV / Word / PDF。酒店报价单的「房型 × 日期阶段」矩阵会自动识别，平日/周末双价、春节/圣诞等节日价完整保留。</li>' +
+        '<li><strong>日程卡</strong>：新建报价 → 填写出发日期 → 添加天数 → 从资源库添加项目 → 右侧实时看成本、毛利与保本人次。带 📅 的酒店按入住日期自动匹配阶段价，项目可设「数量来源」，改人数/天数后数量自动带出。</li>' +
         '<li><strong>补充营收</strong>：儿童价、单房差、其他收入单独填写，自动并入总报价；单项售价低于成本会标红预警。</li>' +
         '<li><strong>AI 方案</strong>：输入目的地/天数/预算/偏好，生成 3 套草案，采纳后可继续手动改。</li>' +
         '<li><strong>报价单</strong>：默认隐藏内部成本，打印存 PDF 或导出长图；定期在设置中导出备份。</li></ol>' +

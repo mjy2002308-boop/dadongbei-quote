@@ -102,6 +102,12 @@ textarea{resize:vertical;line-height:1.5}
 .data-table .actions button.del{color:var(--danger)}
 .data-table .empty td{text-align:center;color:var(--muted);padding:28px}
 .tag{display:inline-block;font-size:10px;padding:2px 7px;border-radius:5px;background:var(--brand-soft);color:var(--brand-2);font-weight:600}
+.tag.blue{background:#dbeafe;color:#1d4ed8}
+.rate-plan-box{border:1px solid #bfdbfe;background:#f5f9ff;border-radius:9px;padding:12px 14px;margin:12px 0}
+.rate-plan-box .rp-title{font-size:12px;font-weight:700;color:#1d4ed8;margin-bottom:8px}
+.rate-plan-box .data-table{background:#fff}
+.rate-plan-box .data-table th,.rate-plan-box .data-table td{padding:6px 8px;font-size:11px}
+.rate-plan-box .hint{font-size:10px;color:#64748b}
 .tag.orange{background:var(--accent-soft);color:#c2410c}
 .tag.green{background:var(--ok-soft);color:var(--ok)}
 .data-table td.inverted{color:var(--danger);font-weight:800;background:var(--danger-soft)}

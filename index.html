@@ -6,7 +6,7 @@
   <meta name="description" content="大东北旅行家 — 旅行社资源库管理、行程编排、自动算价、AI 方案生成与报价单导出一体化工具">
   <meta name="theme-color" content="#12304f">
   <title>大东北旅行家 · 智能报价工作台</title>
-  <link rel="stylesheet" href="css/main.css">
+  <link rel="stylesheet" href="css/main.css?v=3">
 </head>
 <body>
   <!-- 顶部栏 -->
@@ -136,7 +136,19 @@
             <label>成团人数<input type="number" id="planAdults" min="1" value="10" aria-label="成团人数"></label>
             <label>加价系数<input type="number" id="planMarkup" min="1" max="5" step="0.01" value="1.15" aria-label="加价系数"></label>
           </div>
-          <p class="hint">加价系数 = 对外售价 ÷ 成本。例如 1.15 表示在成本基础上加 15%。Air Asia 等特例请手动改单项售价。</p>
+          <p class="hint">加价系数 = 对外售价 ÷ 成本。例如 1.15 表示在成本基础上加 15%。每个项目可单独设置「数量来源」，改人数或天数后数量自动重算。</p>
+        </div>
+
+        <div class="panel extra-revenue">
+          <div class="panel-head"><h2>补充营收</h2><span class="badge">只计入营收，不产生成本</span></div>
+          <div class="form-row form-row-five">
+            <label>儿童人数<input type="number" id="planChildren" min="0" value="0" aria-label="儿童人数"></label>
+            <label>儿童价（元/人）<input type="number" id="planChildPrice" min="0" step="0.01" value="0" aria-label="儿童价"></label>
+            <label>单房差（元/间）<input type="number" id="planSingleDiff" min="0" step="0.01" value="0" aria-label="单房差"></label>
+            <label>单房差间数<input type="number" id="planSingleQty" min="0" value="0" aria-label="单房差间数"></label>
+            <label>其他收入（元）<input type="number" id="planOtherIncome" min="0" step="0.01" value="0" aria-label="其他收入"></label>
+          </div>
+          <p class="hint">儿童价 × 儿童人数 ＋ 单房差 × 间数 ＋ 其他收入，自动并入团队总报价与人均价；留空或 0 表示不收取。</p>
         </div>
 
         <div class="plan-layout">
@@ -288,10 +300,11 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="js/store.js"></script>
-  <script src="js/pricing.js"></script>
-  <script src="js/ai.js"></script>
-  <script src="js/exporter.js"></script>
-  <script src="js/app.js"></script>
+  <script src="js/store.js?v=3"></script>
+  <script src="js/pricing.js?v=3"></script>
+  <script src="js/importer.js?v=3"></script>
+  <script src="js/ai.js?v=3"></script>
+  <script src="js/exporter.js?v=3"></script>
+  <script src="js/app.js?v=3"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-/* pricing.js — 算价引擎：固定/变动成本模型、毛利、保本人次 */
+/* pricing.js — 算价引擎：数量来源自动带出、固定/变动成本、单项毛利、补充营收、保本人次 */
 (function (global) {
   'use strict';
 
@@ -7,33 +7,81 @@
     return isFinite(n) ? n : 0;
   }
 
-  /** 单项金额计算：fixed 不随人数变化；perPerson 按人数放大 */
-  function calcItem(item, adults, markup) {
+  /* 数量来源：manual 手工 / pax 按人数 / rooms 按房间 / days 按天数 */
+  var MODE_LABEL = { manual: '手工', pax: '按人数', rooms: '按房间', days: '按天数' };
+
+  function normalizeMode(item) {
+    var m = item && item.mode;
+    if (MODE_LABEL[m]) return m;
+    /* 兼容旧数据：原 perPerson 项目默认按人数带出 */
+    return (item && item.pricing === 'perPerson') ? 'pax' : 'manual';
+  }
+
+  /** 根据数量来源自动算出实际份数；qty 作为倍数（手工模式即为固定数量） */
+  function qtyOf(item, adults, dayCount) {
     var a = Math.max(1, num(adults) || 1);
+    var d = Math.max(1, num(dayCount) || 1);
+    var q = num(item && item.qty);
+    if (q < 0) q = 0;
+    var m = normalizeMode(item);
+    if (m === 'pax') return a * q;
+    if (m === 'rooms') return Math.ceil(a / 2) * q;
+    if (m === 'days') return d * q;
+    return q;
+  }
+
+  /** 是否随人数变动：按人数/按房间的项目即使原标记为固定，也应按变动成本参与保本测算 */
+  function isVariable(item) {
+    var m = normalizeMode(item);
+    return (item && item.pricing === 'perPerson') || m === 'pax' || m === 'rooms';
+  }
+
+  /** 单项金额计算：数量由 mode 自动带出 */
+  function calcItem(item, adults, markup, dayCount) {
     var m = Math.max(1, num(markup) || 1);
+    var times = qtyOf(item, adults, dayCount);
     var unitCost = num(item.cost);
     var unitSale = num(item.sale) > 0 ? num(item.sale) : unitCost * m;
-    var qty = num(item.qty) || 1;
-    var times = item.pricing === 'perPerson' ? a * qty : qty;
+    var cost = Math.round(unitCost * times * 100) / 100;
+    var revenue = Math.round(unitSale * times * 100) / 100;
+    var profit = Math.round((revenue - cost) * 100) / 100;
     return {
-      cost: Math.round(unitCost * times * 100) / 100,
-      revenue: Math.round(unitSale * times * 100) / 100,
+      cost: cost,
+      revenue: revenue,
+      profit: profit,
+      unitCost: unitCost,
       unitSale: Math.round(unitSale * 100) / 100,
-      times: times
+      times: times,
+      mode: normalizeMode(item),
+      inverted: unitSale + 0.005 < unitCost
     };
+  }
+
+  /** 补充营收：单房差 + 儿童价 + 其他收入（不产生对应成本） */
+  function extraRevenueOf(quote) {
+    if (!quote) return 0;
+    return Math.round((
+      num(quote.singleRoomDiff) * num(quote.singleRoomQty) +
+      num(quote.childPrice) * num(quote.children) +
+      num(quote.otherIncome)
+    ) * 100) / 100;
   }
 
   /** 整单核算 */
   function calcQuote(quote, markupOverride) {
     var adults = Math.max(1, num(quote.adults) || 1);
     var markup = num(markupOverride || quote.markup) || 1;
+    var dayCount = (quote.days || []).length;
     var result = {
       adults: adults,
       markup: markup,
+      dayCount: dayCount,
       totalCost: 0, totalRevenue: 0,
+      itemRevenue: 0, extraRevenue: 0,
       fixedCost: 0, variableCost: 0,
       fixedRevenue: 0, variableRevenue: 0,
       perDay: [],
+      invertedCount: 0,
       breakEven: 0,
       margin: 0,
       perPersonCost: 0,
@@ -44,10 +92,11 @@
     (quote.days || []).forEach(function (day) {
       var dayCost = 0, dayRevenue = 0;
       (day.items || []).forEach(function (item) {
-        var c = calcItem(item, adults, markup);
+        var c = calcItem(item, adults, markup, dayCount);
+        if (c.inverted) result.invertedCount++;
         dayCost += c.cost;
         dayRevenue += c.revenue;
-        if (item.pricing === 'perPerson') {
+        if (isVariable(item)) {
           result.variableCost += c.cost;
           result.variableRevenue += c.revenue;
         } else {
@@ -56,10 +105,13 @@
         }
       });
       result.totalCost += dayCost;
-      result.totalRevenue += dayRevenue;
+      result.itemRevenue += dayRevenue;
       result.perDay.push({ id: day.id, title: day.title, cost: dayCost, revenue: dayRevenue });
     });
 
+    result.extraRevenue = extraRevenueOf(quote);
+    result.fixedRevenue += result.extraRevenue;
+    result.totalRevenue = result.itemRevenue + result.extraRevenue;
     result.grossProfit = result.totalRevenue - result.totalCost;
     result.margin = result.totalRevenue > 0 ? result.grossProfit / result.totalRevenue : 0;
     result.perPersonCost = result.totalCost / adults;
@@ -103,7 +155,12 @@
 
   global.Pricing = {
     num: num,
+    MODE_LABEL: MODE_LABEL,
+    normalizeMode: normalizeMode,
+    isVariable: isVariable,
+    qtyOf: qtyOf,
     calcItem: calcItem,
+    extraRevenueOf: extraRevenueOf,
     calcQuote: calcQuote,
     sensitivity: sensitivity,
     money: money,

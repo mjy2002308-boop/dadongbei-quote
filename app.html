@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="大东北旅行家 — 旅行社资源库管理、行程编排、自动算价、AI 方案生成与报价单导出一体化工具">
+  <meta name="theme-color" content="#12304f">
+  <title>大东北旅行家 · 智能报价工作台</title>
+  <link rel="stylesheet" href="css/main.css?v=4">
+</head>
+<body>
+  <!-- 顶部栏 -->
+  <header class="topbar">
+    <div class="topbar-brand">
+      <div class="brand-mark" aria-hidden="true">❄</div>
+      <div class="brand-text">
+        <strong id="brandName">大东北旅行家</strong>
+        <span>智能报价工作台</span>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span class="save-status" id="saveStatus">● 本地已保存</span>
+      <button class="btn btn-ghost btn-sm" id="btnHelp" type="button">使用指引</button>
+      <button class="btn btn-primary btn-sm" id="btnQuickExport" type="button">导出报价单</button>
+    </div>
+  </header>
+
+  <div class="app-shell">
+    <!-- 侧边导航 -->
+    <nav class="sidebar" aria-label="主导航">
+      <button class="nav-item active" data-view="dashboard" type="button">
+        <span class="nav-icon" aria-hidden="true">▦</span><span>工作台</span>
+      </button>
+      <button class="nav-item" data-view="resources" type="button">
+        <span class="nav-icon" aria-hidden="true">▤</span><span>资源库</span>
+      </button>
+      <button class="nav-item" data-view="planning" type="button">
+        <span class="nav-icon" aria-hidden="true">▥</span><span>日程卡</span>
+      </button>
+      <button class="nav-item" data-view="ai" type="button">
+        <span class="nav-icon" aria-hidden="true">✦</span><span>AI 方案</span>
+      </button>
+      <button class="nav-item" data-view="quotes" type="button">
+        <span class="nav-icon" aria-hidden="true">▧</span><span>报价单</span>
+      </button>
+      <button class="nav-item" data-view="settings" type="button">
+        <span class="nav-icon" aria-hidden="true">⚙</span><span>设置</span>
+      </button>
+      <div class="sidebar-foot">
+        <div class="mini-card">
+          <div class="mini-title">数据安全提示</div>
+          <p>数据保存在本机浏览器。请定期在「设置」中导出备份。</p>
+        </div>
+      </div>
+    </nav>
+
+    <!-- 主内容 -->
+    <main class="main" id="main">
+      <!-- ============ 工作台 ============ -->
+      <section class="view active" id="view-dashboard" aria-label="工作台">
+        <div class="page-head">
+          <div>
+            <h1>工作台</h1>
+            <p class="subtitle">单团毛利、成团数据与经营概览</p>
+          </div>
+          <button class="btn btn-primary" id="btnNewQuote" type="button">＋ 新建报价</button>
+        </div>
+
+        <div class="kpi-grid" id="kpiGrid"></div>
+
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel-head"><h2>近期报价单</h2><button class="link-btn" data-goto="quotes" type="button">查看全部 →</button></div>
+            <div class="table-wrap"><table class="data-table" id="recentQuotesTable"></table></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h2>资源库概览</h2><button class="link-btn" data-goto="resources" type="button">管理资源 →</button></div>
+            <div id="resourceOverview" class="resource-overview"></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h2>毛利趋势（最近 8 单）</h2></div>
+          <div id="profitChart" class="profit-chart"></div>
+        </div>
+      </section>
+
+      <!-- ============ 资源库 ============ -->
+      <section class="view" id="view-resources" aria-label="资源库">
+        <div class="page-head">
+          <div>
+            <h1>资源库</h1>
+            <p class="subtitle">统一维护成本价与对外报价，所有报价自动关联此处</p>
+          </div>
+          <div class="head-actions">
+            <button class="btn btn-ghost" id="btnImportRes" type="button">导入</button>
+            <button class="btn btn-ghost" id="btnExportRes" type="button">导出</button>
+            <button class="btn btn-primary" id="btnAddRes" type="button">＋ 新增资源</button>
+          </div>
+        </div>
+        <div class="toolbar">
+          <div class="tabs" id="resTabs">
+            <button class="tab active" data-type="all" type="button">全部</button>
+            <button class="tab" data-type="hotel" type="button">酒店</button>
+            <button class="tab" data-type="ticket" type="button">门票</button>
+            <button class="tab" data-type="car" type="button">用车</button>
+            <button class="tab" data-type="meal" type="button">餐饮</button>
+            <button class="tab" data-type="guide" type="button">导游/服务</button>
+            <button class="tab" data-type="other" type="button">其他</button>
+          </div>
+          <input type="search" id="resSearch" class="search-input" placeholder="搜索资源名称 / 城市 / 亮点" aria-label="搜索资源">
+        </div>
+        <div class="panel">
+          <div class="table-wrap"><table class="data-table" id="resTable"></table></div>
+        </div>
+      </section>
+
+      <!-- ============ 日程卡 ============ -->
+      <section class="view" id="view-planning" aria-label="日程卡">
+        <div class="page-head">
+          <div>
+            <h1>日程卡</h1>
+            <p class="subtitle">行程由人编排，算价交给系统</p>
+          </div>
+          <div class="head-actions">
+            <select id="planQuoteSelect" class="select" aria-label="选择报价单"></select>
+            <button class="btn btn-primary" id="btnSavePlan" type="button">保存行程</button>
+          </div>
+        </div>
+
+        <div class="plan-meta panel">
+          <div class="form-row">
+            <label>方案名称<input type="text" id="planName" placeholder="例如：哈尔滨冰雪 5 日游"></label>
+            <label>目的地<input type="text" id="planDestination" placeholder="哈尔滨 / 亚布力 / 雪乡"></label>
+            <label>出发日期<input type="date" id="planStartDate"></label>
+            <label>成团人数<input type="number" id="planAdults" min="1" value="10" aria-label="成团人数"></label>
+            <label>加价系数<input type="number" id="planMarkup" min="1" max="5" step="0.01" value="1.15" aria-label="加价系数"></label>
+          </div>
+          <p class="hint">加价系数 = 对外售价 ÷ 成本。例如 1.15 表示在成本基础上加 15%。每个项目可单独设置「数量来源」，改人数或天数后数量自动重算。</p>
+        </div>
+
+        <div class="panel extra-revenue">
+          <div class="panel-head"><h2>补充营收</h2><span class="badge">只计入营收，不产生成本</span></div>
+          <div class="form-row form-row-five">
+            <label>儿童人数<input type="number" id="planChildren" min="0" value="0" aria-label="儿童人数"></label>
+            <label>儿童价（元/人）<input type="number" id="planChildPrice" min="0" step="0.01" value="0" aria-label="儿童价"></label>
+            <label>单房差（元/间）<input type="number" id="planSingleDiff" min="0" step="0.01" value="0" aria-label="单房差"></label>
+            <label>单房差间数<input type="number" id="planSingleQty" min="0" value="0" aria-label="单房差间数"></label>
+            <label>其他收入（元）<input type="number" id="planOtherIncome" min="0" step="0.01" value="0" aria-label="其他收入"></label>
+          </div>
+          <p class="hint">儿童价 × 儿童人数 ＋ 单房差 × 间数 ＋ 其他收入，自动并入团队总报价与人均价；留空或 0 表示不收取。</p>
+        </div>
+
+        <div class="plan-layout">
+          <div class="plan-days panel">
+            <div class="panel-head"><h2>行程天数</h2><button class="btn btn-ghost btn-sm" id="btnAddDay" type="button">＋ 添加一天</button></div>
+            <div id="dayList" class="day-list"></div>
+          </div>
+          <div class="plan-detail panel">
+            <div class="panel-head"><h2 id="dayDetailTitle">第 1 天</h2><button class="btn btn-danger-ghost btn-sm" id="btnDelDay" type="button">删除本天</button></div>
+            <label class="field-label">当日主题<input type="text" id="dayTitle" placeholder="例如：抵达哈尔滨 · 中央大街"></label>
+            <div class="section-subhead">
+              <strong>行程项目</strong>
+              <button class="btn btn-ghost btn-sm" id="btnPickResource" type="button">从资源库添加</button>
+            </div>
+            <div class="table-wrap"><table class="data-table" id="dayItemsTable"></table></div>
+            <div class="day-note">
+              <label class="field-label">当日备注<textarea id="dayNote" rows="2" placeholder="用餐、交通、自理项目等说明"></textarea></label>
+            </div>
+          </div>
+          <aside class="plan-calc panel">
+            <div class="panel-head"><h2>实时算价</h2></div>
+            <div id="calcPanel"></div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ============ AI 方案 ============ -->
+      <section class="view" id="view-ai" aria-label="AI 方案生成">
+        <div class="page-head">
+          <div>
+            <h1>AI 方案生成</h1>
+            <p class="subtitle">输入需求，快速产出多套行程与报价草案</p>
+          </div>
+        </div>
+        <div class="ai-grid">
+          <div class="panel ai-form">
+            <div class="panel-head"><h2>需求输入</h2></div>
+            <label class="field-label">目的地<input type="text" id="aiDest" placeholder="例如：哈尔滨、亚布力、雪乡" value="哈尔滨"></label>
+            <div class="form-row two">
+              <label>天数<input type="number" id="aiDays" min="1" max="30" value="5"></label>
+              <label>预算（元/人）<input type="number" id="aiBudget" min="0" step="100" value="3000"></label>
+            </div>
+            <label class="field-label">出行偏好
+              <select id="aiStyle">
+                <option value="经典全景">经典全景</option>
+                <option value="亲子休闲">亲子休闲</option>
+                <option value="冰雪摄影">冰雪摄影</option>
+                <option value="深度美食">深度美食</option>
+                <option value="性价比">性价比</option>
+              </select>
+            </label>
+            <label class="field-label">人数<input type="number" id="aiPeople" min="1" value="10"></label>
+            <label class="field-label">补充要求（可选）<textarea id="aiExtra" rows="3" placeholder="例如：要安排一次温泉、老人同行节奏放缓"></textarea></label>
+            <label class="check-line"><input type="checkbox" id="aiUseLLM"> 使用外部大模型润色文案（需在设置中配置 Key）</label>
+            <button class="btn btn-primary btn-block" id="btnGenerate" type="button">✦ 生成 3 套方案</button>
+            <p class="hint">未勾选外部模型时使用内置规则引擎，离线可用、无需费用；价格取自资源库，不联网抓取。</p>
+          </div>
+          <div class="panel ai-result">
+            <div class="panel-head"><h2>生成结果</h2><span class="badge" id="aiStatus">等待生成</span></div>
+            <div id="aiResults" class="ai-results">
+              <div class="empty-state">填写左侧需求后点击「生成 3 套方案」</div>
+            </div>
+          </div>
+        </div>
+        <div class="notice">
+          <strong>重要提醒：</strong>AI 生成的行程与价格仅为内部草案。供应商价格、余位与签证/安全信息必须人工核实后方可对客报价；退改与赔付由人决定。
+        </div>
+      </section>
+
+      <!-- ============ 报价单 ============ -->
+      <section class="view" id="view-quotes" aria-label="报价单">
+        <div class="page-head">
+          <div>
+            <h1>报价单</h1>
+            <p class="subtitle">对客展示干净报价，内部成本一键隐藏</p>
+          </div>
+          <div class="head-actions">
+            <button class="btn btn-ghost" id="btnCopyLink" type="button">复制分享文案</button>
+            <button class="btn btn-ghost" id="btnExportLong" type="button">导出长图</button>
+            <button class="btn btn-primary" id="btnPrintQuote" type="button">打印 / 存为 PDF</button>
+          </div>
+        </div>
+        <div class="quote-toolbar panel">
+          <label>选择报价单<select id="quoteSelect" class="select" aria-label="选择报价单"></select></label>
+          <label class="check-line"><input type="checkbox" id="showCostToggle"> 显示内部成本（仅自用）</label>
+          <label class="check-line"><input type="checkbox" id="showBrandToggle" checked> 显示品牌信息</label>
+          <button class="btn btn-danger-ghost btn-sm" id="btnDelQuote" type="button">删除此单</button>
+        </div>
+        <div id="quotePaper" class="quote-paper"></div>
+      </section>
+
+      <!-- ============ 设置 ============ -->
+      <section class="view" id="view-settings" aria-label="设置">
+        <div class="page-head">
+          <div><h1>设置</h1><p class="subtitle">品牌、汇率、AI 配置与数据备份</p></div>
+        </div>
+        <div class="settings-grid">
+          <div class="panel">
+            <div class="panel-head"><h2>品牌信息</h2></div>
+            <label class="field-label">公司 / 品牌名称<input type="text" id="setBrand" placeholder="大东北旅行家"></label>
+            <label class="field-label">定制师姓名<input type="text" id="setAgent" placeholder="张三"></label>
+            <label class="field-label">联系电话<input type="tel" id="setPhone" placeholder="13800000000"></label>
+            <label class="field-label">品牌口号<input type="text" id="setSlogan" placeholder="专注东北地接 · 让旅程更简单"></label>
+            <label class="field-label">报价有效期（天）<input type="number" id="setValidDays" min="1" value="7"></label>
+            <button class="btn btn-primary btn-sm" id="btnSaveBrand" type="button">保存品牌信息</button>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h2>汇率与币种</h2></div>
+            <label class="field-label">基准币种<select id="setCurrency"><option value="CNY">人民币 CNY</option><option value="USD">美元 USD</option></select></label>
+            <label class="field-label">USD → CNY 汇率<input type="number" id="setRate" min="0" step="0.0001" value="7.15"></label>
+            <p class="hint">用于外币资源换算。修改后新建报价自动按新汇率折算为人民币。</p>
+            <button class="btn btn-primary btn-sm" id="btnSaveRate" type="button">保存汇率</button>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h2>外部大模型（可选）</h2></div>
+            <label class="field-label">API 地址 (baseURL)<input type="text" id="setApiBase" placeholder="https://api.example.com/v1"></label>
+            <label class="field-label">API Key<input type="password" id="setApiKey" placeholder="仅保存在本机浏览器"></label>
+            <label class="field-label">模型名称<input type="text" id="setModel" placeholder="gpt-4o-mini"></label>
+            <button class="btn btn-primary btn-sm" id="btnSaveAI" type="button">保存 AI 配置</button>
+            <p class="hint warning">Key 仅存于本机浏览器 localStorage，不上传任何服务器。请勿在公用电脑保存；清除浏览器数据会丢失。</p>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h2>数据备份</h2></div>
+            <p class="hint">所有数据保存在浏览器本地。换电脑、清理缓存前请先导出，之后可导入恢复。</p>
+            <div class="btn-row">
+              <button class="btn btn-ghost" id="btnBackup" type="button">导出全部数据</button>
+              <button class="btn btn-ghost" id="btnRestore" type="button">导入数据</button>
+              <button class="btn btn-danger-ghost" id="btnReset" type="button">恢复示例数据</button>
+              <button class="btn btn-danger-ghost" id="btnClearAll" type="button">清空全部数据</button>
+            </div>
+            <input type="file" id="restoreFile" accept="application/json" hidden>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 模态框 -->
+  <div class="modal-backdrop" id="modalBackdrop" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="modal-head">
+        <h2 id="modalTitle">标题</h2>
+        <button class="icon-btn" id="modalClose" type="button" aria-label="关闭">×</button>
+      </div>
+      <div class="modal-body" id="modalBody"></div>
+      <div class="modal-foot" id="modalFoot"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="js/store.js?v=4"></script>
+  <script src="js/season.js?v=4"></script>
+  <script src="js/pricing.js?v=4"></script>
+  <script src="js/importer.js?v=4"></script>
+  <script src="js/ai.js?v=4"></script>
+  <script src="js/exporter.js?v=4"></script>
+  <script src="js/app.js?v=4"></script>
+</body>
+</html>

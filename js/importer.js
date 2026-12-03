@@ -66,12 +66,147 @@
     return 'manual';
   }
 
+  /**
+   * 识别「房型 × 日期阶段」价格矩阵（酒店供应商报价单的典型结构）。
+   * 表头的多个日期列由 Season 解析，每个房型生成一条带 ratePlans 的资源。
+   * 返回 null 表示不是阶段价矩阵，交由普通表格解析。
+   */
+  function fromRateMatrix(matrix, ctx) {
+    if (!global.Season) return null;
+    var S = global.Season;
+    ctx = ctx || {};
+    var seasonYear = num(ctx.seasonYear) || S.guessSeasonYear(ctx.title || '');
+    var rows = (matrix || []).filter(function (r) {
+      return Array.isArray(r) && r.some(function (c) { return clean(c) !== ''; });
+    });
+    if (rows.length < 2) return null;
+
+    // 在前 4 行中找日期阶段最多的一行作为表头
+    var headerIdx = -1, headerInfo = null, best = 1;
+    for (var i = 0; i < Math.min(rows.length, 4); i++) {
+      var parsed = rows[i].map(function (h) { return S.parseRange(clean(h), seasonYear); });
+      var cnt = parsed.filter(Boolean).length;
+      if (cnt > best) { best = cnt; headerIdx = i; headerInfo = parsed; }
+    }
+    if (headerIdx < 0 || best < 2) return null;
+
+    var header = rows[headerIdx].map(clean);
+    var nextClean = rows[headerIdx + 1] ? rows[headerIdx + 1].map(clean) : [];
+    // 双行表头：第一行是日期段，第二行把每段拆成「平日 / 周末」两列（合并单元格常见于 Word 报价单）
+    var dual = nextClean.some(function (x) { return /^平日$/.test(x); }) &&
+               nextClean.some(function (x) { return /^周末$/.test(x); }) &&
+               nextClean.length >= header.length;
+
+    var nameCol = 0, qtyCol = -1, bedCol = -1, noteCol = -1;
+    header.forEach(function (h, j) {
+      if (headerInfo[j]) return;
+      if (/数量|房间数|间数|qty/i.test(h)) qtyCol = j;
+      else if (/床|规格|bed/i.test(h)) bedCol = j;
+      else if (/备注|说明|note|remark/i.test(h)) noteCol = j;
+      if (/^(房\s*型|房类|房间类型|项目名称|产品|品名|类型)/.test(h)) nameCol = j;
+    });
+
+    // slots: {info, label, weekdayOnly, weekendOnly, col}
+    var slots = [];
+    if (dual) {
+      var dateCols = [];
+      headerInfo.forEach(function (p, j) { if (p && j !== nameCol) dateCols.push({ p: p, j: j }); });
+      var col = 1;
+      dateCols.forEach(function (dc) {
+        slots.push({ info: dc.p, label: dc.p.label + ' 平日', weekdayOnly: true, weekendOnly: false, col: col });
+        slots.push({ info: dc.p, label: dc.p.label + ' 周末', weekdayOnly: false, weekendOnly: true, col: col + 1 });
+        col += 2;
+      });
+      for (; col < nextClean.length; col++) {
+        var t = nextClean[col];
+        if (!t) continue;
+        var pr = S.parseRange(t, seasonYear);
+        if (pr) slots.push({ info: pr, label: pr.label, weekdayOnly: false, weekendOnly: false, col: col });
+      }
+      noteCol = nextClean.length - 1;
+      rows = rows.slice(0, headerIdx + 1).concat(rows.slice(headerIdx + 2));
+    } else {
+      headerInfo.forEach(function (p, j) {
+        if (!p) return;
+        var cellHead = header[j] || '';
+        slots.push({
+          info: p, label: p.label,
+          weekdayOnly: /平日|weekday/i.test(cellHead) && !/平日\s*\/\s*周末/.test(cellHead),
+          weekendOnly: /周末|weekend/i.test(cellHead) && !/平日\s*\/\s*周末/.test(cellHead),
+          col: j
+        });
+      });
+      if (noteCol < 0 && header.length && header[header.length - 1] === '') noteCol = header.length - 1;
+    }
+
+    var out = [], groupPrefix = '';
+    for (var r = headerIdx + 1; r < rows.length; r++) {
+      var row = rows[r];
+      var name = clean(row[nameCol]);
+      if (!name) continue;
+      if (/^(合计|总计|小计|共计|备注|说明|序号|以上|以下)/.test(name)) continue;
+
+      var stages = [], anyPrice = false;
+      slots.forEach(function (sl) {
+        var pv = S.parsePrice(row[sl.col]);
+        stages.push({
+          id: 'rp-' + sl.col, label: sl.label, from: sl.info.from, to: sl.info.to, spans: sl.info.spans,
+          weekendHint: sl.info.weekendHint, weekdayOnly: sl.weekdayOnly, weekendOnly: sl.weekendOnly,
+          cost: pv.weekday, sale: Math.round(pv.weekday * 1.15 * 100) / 100,
+          weekendCost: pv.weekend, weekendSale: Math.round(pv.weekend * 1.15 * 100) / 100
+        });
+        if (pv.weekday > 0 || pv.weekend > 0) anyPrice = true;
+      });
+
+      // 分组标题行（如「裸房价格」「套餐产品价格」）无价格，作为后续房型前缀
+      if (!anyPrice) {
+        if (name.length <= 60 && /价格|套餐|产品|裸房|房型/.test(name)) {
+          groupPrefix = name.replace(/价格.*$/, '').trim();
+        }
+        continue;
+      }
+
+      // 合并分开的「平日列 + 周末列」为同一阶段
+      for (var k = 0; k < stages.length; k++) {
+        if (!stages[k].weekendOnly) continue;
+        for (var m = k - 1; m >= 0; m--) {
+          if (stages[m].weekdayOnly && stages[m].from === stages[k].from && stages[m].to === stages[k].to) {
+            stages[m].weekendCost = stages[k].cost;
+            stages[m].weekendSale = stages[k].sale;
+            stages.splice(k, 1); k--; break;
+          }
+        }
+      }
+
+      var base = null;
+      for (var si = 0; si < stages.length; si++) { if (stages[si].cost > 0) { base = stages[si]; break; } }
+      if (!base) base = stages[0] || { cost: 0, sale: 0 };
+      var qtyRaw = qtyCol >= 0 ? clean(row[qtyCol]) : '';
+      var bedRaw = bedCol >= 0 ? clean(row[bedCol]) : '';
+      var prefix = ctx.hotelName ? ctx.hotelName + ' · ' : (groupPrefix ? groupPrefix + ' · ' : '');
+      out.push({
+        name: prefix + name, type: 'hotel',
+        cost: base.cost, sale: Math.max(base.sale, Math.round(base.cost * 1.15 * 100) / 100),
+        city: ctx.city || '', unit: '间夜', pricing: 'fixed', mode: 'rooms',
+        priceMode: 'byDate', ratePlans: stages, seasonYear: seasonYear,
+        roomCount: qtyRaw, bedSpec: bedRaw,
+        highlights: [bedRaw, qtyRaw ? qtyRaw + '间' : '', noteCol >= 0 ? clean(row[noteCol]) : '', ctx.title || ''].filter(Boolean).join(' · '),
+        tags: ['日期阶段价']
+      });
+    }
+    return out.length ? out : null;
+  }
+
   /** 从二维数组构建资源候选：自动识别表头列映射 */
-  function fromMatrix(matrix) {
+  function fromMatrix(matrix, ctx) {
     var rows = (matrix || []).filter(function (r) {
       return Array.isArray(r) && r.some(function (c) { return clean(c) !== ''; });
     });
     if (!rows.length) return [];
+
+    // 优先识别酒店报价单的日期阶段矩阵
+    var rated = fromRateMatrix(rows, ctx);
+    if (rated) return rated;
 
     var header = rows[0].map(clean);
     var mapping = {};
@@ -176,18 +311,47 @@
     };
   }
 
-  /** 从 HTML 表格提取（Word .docx） */
+  /** 从 HTML 表格提取（Word .docx）；逐表解析并沿用最近的酒店标题 */
   function fromHtml(html) {
     var doc = new global.DOMParser().parseFromString(String(html || ''), 'text/html');
+    var seasonYear = global.Season ? global.Season.guessSeasonYear(doc.body.textContent || '') : 0;
+    var all = [], hotelName = '', title = '';
+
+    // 遍历 body 子节点：段落作为标题，表格作为报价矩阵
+    var nodes = Array.prototype.slice.call(doc.body.children || []);
+    nodes.forEach(function (node) {
+      if (node.tagName === 'TABLE') {
+        var matrix = [];
+        Array.prototype.forEach.call(node.querySelectorAll('tr'), function (tr) {
+          var row = [];
+          Array.prototype.forEach.call(tr.querySelectorAll('th,td'), function (cell) {
+            row.push(clean(cell.textContent));
+          });
+          if (row.length) matrix.push(row);
+        });
+        var res = fromMatrix(matrix, { hotelName: hotelName, title: title, seasonYear: seasonYear });
+        if (res.length) all = all.concat(res);
+      } else {
+        var t = clean(node.textContent);
+        if (!t || t.length > 120) return;
+        title = t;
+        // 酒店名特征：含"酒店/度假/宾馆/民宿/别墅/山庄/庄园/公寓"且不太长
+        if (t.length <= 40 && /酒店|度假|宾馆|民宿|客栈|别墅|山庄|庄园|公寓|小镇/.test(t)) {
+          hotelName = t.replace(/^20\d{2}年?新?酒店?\s*/, '').replace(/（[^）]*）/g, '').trim();
+        }
+      }
+    });
+    if (all.length) return all;
+
     var tables = doc.querySelectorAll('table');
     if (tables.length) {
       var matrix = [];
       Array.prototype.forEach.call(tables[0].querySelectorAll('tr'), function (tr) {
         var row = [];
-        Array.prototype.forEach.call(tr.querySelectorAll('th,td'), function (cell) { row.push(cell.textContent.trim()); });
+        Array.prototype.forEach.call(tr.querySelectorAll('th,td'), function (cell) { row.push(clean(cell.textContent)); });
         if (row.length) matrix.push(row);
       });
-      var res = fromMatrix(matrix);
+      var res = fromMatrix(matrix, { seasonYear: seasonYear });
       if (res.length) return res;
     }
     return fromText(doc.body.textContent || '');
@@ -256,7 +420,33 @@
     ]);
   }
 
+  /** 将 PDF 文本片段按坐标重建为行×列矩阵 */
+  function pdfItemsToMatrix(items) {
+    var rows = [];
+    (items || []).forEach(function (it) {
+      if (!it.str || !it.transform) return;
+      var x = it.transform[4], y = it.transform[5];
+      var row = null;
+      for (var i = 0; i < rows.length; i++) {
+        if (Math.abs(rows[i].y - y) <= 3) { row = rows[i]; break; }
+      }
+      if (!row) { row = { y: y, cells: [] }; rows.push(row); }
+      row.cells.push({ x: x, text: it.str, width: it.width || 0 });
+    });
+    rows.sort(function (a, b) { return b.y - a.y; }); // PDF 坐标自下而上
+    return rows.map(function (r) {
+      r.cells.sort(function (a, b) { return a.x - b.x; });
+      var cells = [], cur = null;
+      r.cells.forEach(function (c) {
+        if (cur && c.x - cur.end <= 2) { cur.text += c.text; cur.end = c.x + c.width; }
+        else { cur = { text: c.text, x: c.x, end: c.x + c.width }; cells.push(cur); }
+      });
+      return cells.map(function (c) { return clean(c.text); });
+    });
+  }
+
   function parsePDF(file) {
+    var seasonYear = global.Season ? global.Season.guessSeasonYear(file.name || '') : 0;
     var work = loadScript('vendor/pdf.min.js').then(function () {
       if (global.pdfjsLib.GlobalWorkerOptions) {
         global.pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js';
@@ -270,11 +460,26 @@
         (function (n) {
           chain = chain.then(function () {
             return pdf.getPage(n).then(function (page) { return page.getTextContent(); })
-              .then(function (tc) { pages.push(tc.items.map(function (it) { return it.str; }).join(' ')); });
+              .then(function (tc) { pages.push(pdfItemsToMatrix(tc.items)); });
           });
         })(i);
       }
-      return chain.then(function () { return fromText(pages.join('\n')); });
+      return chain.then(function () {
+        var all = [], hotelName = '';
+        pages.forEach(function (matrix) {
+          // 页首独立文本行常为酒店名（如"亚布力哈雪谷"水印在末行，需排除）
+          for (var i = 0; i < Math.min(2, matrix.length); i++) {
+            var line = (matrix[i] || []).join(' ');
+            if (line.length <= 30 && /酒店|度假|宾馆|民宿|别墅|山庄|庄园|公寓|小镇/.test(line)) {
+              hotelName = clean(line.replace(/（[^）]*）/g, ''));
+              break;
+            }
+          }
+          var res = fromMatrix(matrix, { hotelName: hotelName, title: file.name, seasonYear: seasonYear });
+          if (res.length) all = all.concat(res);
+        });
+        return all.length ? all : fromText(pages.map(function (m) { return m.map(function (r) { return r.join(' '); }).join('\n'); }).join('\n'));
+      });
     }).catch(function (e) {
       if (/worker|fetch|file:/i.test(e.message || '')) {
         throw new Error('PDF 解析需要在线使用（本地双击打开时浏览器限制），或改用 Excel/Word/CSV');
@@ -299,13 +504,22 @@
     return Promise.reject(new Error('不支持的格式 .' + ext + '，请用 Excel / CSV / Word / PDF'));
   }
 
-  /** 把候选数据规范化为资源库对象 */
+  /** 把候选数据规范化为资源库对象（保留日期阶段价） */
   function normalize(list, StoreRef) {
     return (list || []).map(function (r) {
       var type = TYPE_LABELS[r.type] ? r.type : 'other';
       var pricing = r.pricing === 'perPerson' ? 'perPerson' : 'fixed';
       var mode = r.mode || defaultMode(type, pricing);
-      return {
+      var plans = Array.isArray(r.ratePlans) ? r.ratePlans.map(function (p) {
+        return {
+          id: p.id || StoreRef.uid('rp'),
+          label: clean(p.label), from: clean(p.from), to: clean(p.to),
+          spans: Array.isArray(p.spans) ? p.spans : [{ from: p.from, to: p.to }],
+          cost: num(p.cost), sale: num(p.sale),
+          weekendCost: num(p.weekendCost), weekendSale: num(p.weekendSale)
+        };
+      }) : [];
+      var out = {
         id: StoreRef.uid('res'),
         type: type,
         name: clean(r.name),
@@ -319,6 +533,14 @@
         tags: Array.isArray(r.tags) ? r.tags : [],
         updatedAt: StoreRef.todayISO()
       };
+      if (plans.length) {
+        out.ratePlans = plans;
+        out.priceMode = 'byDate';
+        out.seasonYear = num(r.seasonYear) || 0;
+        out.roomCount = clean(r.roomCount);
+        out.bedSpec = clean(r.bedSpec);
+      }
+      return out;
     }).filter(function (r) { return r.name; });
   }
 
@@ -326,8 +548,10 @@
     parseFile: parseFile,
     parseCSV: parseCSV,
     fromMatrix: fromMatrix,
+    fromRateMatrix: fromRateMatrix,
     fromText: fromText,
     fromHtml: fromHtml,
+    pdfItemsToMatrix: pdfItemsToMatrix,
     guessType: guessType,
     matchField: matchField,
     normalize: normalize,

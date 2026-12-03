@@ -7,6 +7,7 @@
     view: 'dashboard',
     resFilter: 'all',
     resQuery: '',
+    selectedRes: {},
     activeQuoteId: db.ui && db.ui.activeQuoteId || (db.quotes[0] && db.quotes[0].id) || '',
     activeDayId: db.ui && db.ui.activeDayId || '',
     aiPlans: [],
@@ -139,18 +140,75 @@
   }
 
   /* ---------- 资源库 ---------- */
-  function renderResources() {
+  function visibleResources() {
     var q = (S.resQuery || '').toLowerCase();
-    var list = db.resources.filter(function (r) {
+    return db.resources.filter(function (r) {
       if (S.resFilter !== 'all' && r.type !== S.resFilter) return false;
       if (!q) return true;
       return [r.name, r.city, r.highlights, (r.tags || []).join(' ')].join(' ').toLowerCase().indexOf(q) >= 0;
     });
+  }
+
+  function syncResourceSelection() {
+    var valid = {};
+    db.resources.forEach(function (r) { valid[r.id] = true; });
+    Object.keys(S.selectedRes).forEach(function (id) {
+      if (!valid[id] || !S.selectedRes[id]) delete S.selectedRes[id];
+    });
+  }
+
+  function selectedResourceIds() {
+    syncResourceSelection();
+    return Object.keys(S.selectedRes).filter(function (id) { return S.selectedRes[id]; });
+  }
+
+  function selectedResourcesByIds(ids) {
+    return db.resources.filter(function (r) { return ids.indexOf(r.id) >= 0; });
+  }
+
+  function setResourcesSelected(list, on) {
+    list.forEach(function (r) {
+      if (on) S.selectedRes[r.id] = true;
+      else delete S.selectedRes[r.id];
+    });
+  }
+
+  function clearResourceSelection() { S.selectedRes = {}; }
+
+  function countResourceReferences(ids) {
+    var n = 0;
+    db.quotes.forEach(function (q) {
+      (q.days || []).forEach(function (d) {
+        (d.items || []).forEach(function (it) {
+          if (ids.indexOf(it.resourceId) >= 0) n++;
+        });
+      });
+    });
+    return n;
+  }
+
+  function exportResources() {
+    Exporter.downloadJSON({ resources: db.resources }, '大东北旅行家-资源库-' + Store.todayISO() + '.json');
+    toast('资源库已导出');
+  }
+
+  function renderResources() {
+    syncResourceSelection();
+    var list = visibleResources();
+    var selectedIds = selectedResourceIds();
+    var selectedVisible = list.filter(function (r) { return S.selectedRes[r.id]; }).length;
+    var allVisible = list.length > 0 && selectedVisible === list.length;
+    var someVisible = selectedVisible > 0 && !allVisible;
     var t = $('#resTable');
     if (!t) return;
-    t.innerHTML = '<thead><tr><th>类型</th><th>名称 / 亮点</th><th>城市</th><th class="num">成本价</th><th class="num">对外报价</th><th>计价属性</th><th>单位</th><th>更新</th><th>操作</th></tr></thead><tbody>' +
+    t.innerHTML = '<thead><tr>' +
+      '<th class="res-check-col"><input type="checkbox" id="resSelectAll" class="res-check"' + (allVisible ? ' checked' : '') + ' aria-label="全选当前结果"></th>' +
+      '<th>类型</th><th>名称 / 亮点</th><th>城市</th><th class="num">成本价</th><th class="num">对外报价</th><th>计价属性</th><th>单位</th><th>更新</th><th>操作</th></tr></thead><tbody>' +
       (list.length ? list.map(function (r) {
-        return '<tr><td><span class="tag">' + Store.RES_TYPE_LABEL[r.type] + '</span></td>' +
+        var picked = !!S.selectedRes[r.id];
+        return '<tr class="' + (picked ? 'res-selected' : '') + '">' +
+          '<td class="res-check-col"><input type="checkbox" class="res-check" data-res-check="' + r.id + '"' + (picked ? ' checked' : '') + ' aria-label="选择 ' + esc(r.name) + '"></td>' +
+          '<td><span class="tag">' + Store.RES_TYPE_LABEL[r.type] + '</span></td>' +
           '<td><strong>' + esc(r.name) + '</strong>' +
           (Array.isArray(r.ratePlans) && r.ratePlans.length ? '<span class="tag blue" style="margin-left:6px">📅 ' + r.ratePlans.length + ' 段价</span>' : '') +
           '<div style="font-size:11px;color:#6b7280">' + esc(r.highlights || '') + '</div></td>' +
@@ -159,7 +217,21 @@
           '<div style="font-size:11px;color:#6b7280;margin-top:3px">数量：' + esc(Pricing.MODE_LABEL[Pricing.normalizeMode(r)] || '手工') + '</div></td>' +
           '<td>' + esc(r.unit || '') + '</td><td>' + esc(r.updatedAt || '') + '</td>' +
           '<td class="actions"><button data-res-edit="' + r.id + '" type="button">编辑</button><button class="del" data-res-del="' + r.id + '" type="button">删除</button></td></tr>';
-      }).join('') : '<tr class="empty"><td colspan="9">没有匹配的资源，试试调整筛选或新增资源</td></tr>') + '</tbody>';
+      }).join('') : '<tr class="empty"><td colspan="10">没有匹配的资源，试试调整筛选或新增资源</td></tr>') + '</tbody>';
+    var headBox = $('#resSelectAll', t);
+    if (headBox) headBox.indeterminate = someVisible;
+    var sc = $('#resSelectedCount');
+    if (sc) sc.textContent = '已选 ' + selectedIds.length + ' 项' + (selectedIds.length > selectedVisible ? '（含 ' + (selectedIds.length - selectedVisible) + ' 项不在当前结果）' : '');
+    var vc = $('#resVisibleCount');
+    if (vc) vc.textContent = '当前显示 ' + list.length + ' 项 / 共 ' + db.resources.length + ' 项';
+    var delSel = $('#btnResDeleteSelected');
+    if (delSel) delSel.disabled = selectedIds.length === 0;
+    var delAll = $('#btnResDeleteAll');
+    if (delAll) delAll.disabled = db.resources.length === 0;
+    var btnAll = $('#btnResSelectAll');
+    if (btnAll) btnAll.disabled = list.length === 0;
+    var btnNone = $('#btnResDeselectAll');
+    if (btnNone) btnNone.disabled = selectedIds.length === 0;
   }
 
   function openResourceModal(res) {
@@ -847,7 +919,7 @@
 
     $('#btnHelp').addEventListener('click', function () {
       openModal('使用指引 · 4 步上手', '<ol style="padding-left:20px;line-height:2;font-size:13px">' +
-        '<li><strong>资源库</strong>：手动录入，或点「导入」上传 Excel / CSV / Word / PDF。酒店报价单的「房型 × 日期阶段」矩阵会自动识别，平日/周末双价、春节/圣诞等节日价完整保留。</li>' +
+        '<li><strong>资源库</strong>：手动录入，或点「导入」上传 Excel / CSV / Word / PDF。酒店报价单的「房型 × 日期阶段」矩阵会自动识别，平日/周末双价、春节/圣诞等节日价完整保留。列表支持勾选批量管理：全选当前结果、取消全选、删除所选（部分删除）与全部删除。</li>' +
         '<li><strong>日程卡</strong>：新建报价 → 填写出发日期 → 添加天数 → 从资源库添加项目 → 右侧实时看成本、毛利与保本人次。带 📅 的酒店按入住日期自动匹配阶段价，项目可设「数量来源」，改人数/天数后数量自动带出。</li>' +
         '<li><strong>补充营收</strong>：儿童价、单房差、其他收入单独填写，自动并入总报价；单项售价低于成本会标红预警。</li>' +
         '<li><strong>AI 方案</strong>：输入目的地/天数/预算/偏好，生成 3 套草案，采纳后可继续手动改。</li>' +
@@ -896,10 +968,69 @@
         ]);
       }
     });
-    $('#btnExportRes').addEventListener('click', function () {
-      Exporter.downloadJSON({ resources: db.resources }, '大东北旅行家-资源库-' + Store.todayISO() + '.json');
-      toast('资源库已导出');
+    $('#resTable').addEventListener('change', function (e) {
+      var head = e.target.closest('#resSelectAll');
+      if (head) {
+        setResourcesSelected(visibleResources(), head.checked);
+        renderResources();
+        return;
+      }
+      var row = e.target.closest('[data-res-check]');
+      if (!row) return;
+      setResourcesSelected([{ id: row.dataset.resCheck }], row.checked);
+      renderResources();
     });
+    $('#btnResSelectAll').addEventListener('click', function () {
+      var list = visibleResources();
+      if (!list.length) { toast('当前结果为空，没有可全选的资源', true); return; }
+      setResourcesSelected(list, true);
+      renderResources();
+      toast('已全选当前结果 ' + list.length + ' 项');
+    });
+    $('#btnResDeselectAll').addEventListener('click', function () {
+      clearResourceSelection();
+      renderResources();
+      toast('已取消全选');
+    });
+    $('#btnResDeleteSelected').addEventListener('click', function () {
+      var ids = selectedResourceIds();
+      if (!ids.length) { toast('请先勾选要删除的资源', true); return; }
+      var picked = selectedResourcesByIds(ids);
+      var preview = picked.slice(0, 8).map(function (r) { return '· ' + esc(r.name); }).join('<br>');
+      if (picked.length > 8) preview += '<br>· 等共 ' + picked.length + ' 项';
+      var refs = countResourceReferences(ids);
+      openModal('部分删除：删除所选资源',
+        '<p>确认删除以下 <strong>' + picked.length + '</strong> 项资源？</p>' +
+        '<div class="delete-preview">' + preview + '</div>' +
+        '<p class="hint">' + (refs ? '其中 ' + refs + ' 处行程项目引用了这些资源；引用不会被删除，名称与价格会保留原值。' : '当前没有行程项目引用这些资源。') + '删除后无法撤销。</p>', [
+          { label: '取消', cls: 'btn-ghost' },
+          { label: '先导出备份', cls: 'btn-ghost', onClick: function () { exportResources(); return false; } },
+          { label: '确认删除 ' + picked.length + ' 项', cls: 'btn-danger-ghost', onClick: function () {
+            db.resources = db.resources.filter(function (r) { return ids.indexOf(r.id) < 0; });
+            clearResourceSelection();
+            persist(); renderResources();
+            toast('已删除 ' + picked.length + ' 项资源');
+          } }
+        ]);
+    });
+    $('#btnResDeleteAll').addEventListener('click', function () {
+      var ids = db.resources.map(function (r) { return r.id; });
+      if (!ids.length) { toast('资源库已经是空的', true); return; }
+      var refs = countResourceReferences(ids);
+      openModal('全部删除：清空资源库',
+        '<p><strong>警告：</strong>这将删除资源库中的全部 <strong>' + ids.length + '</strong> 项资源，且无法撤销。</p>' +
+        '<p class="hint">' + (refs ? '当前有 ' + refs + ' 处行程项目引用了资源库条目；引用不会被删除，名称与价格会保留原值。' : '当前没有行程项目引用资源库条目。') + '建议先导出备份。</p>', [
+          { label: '取消', cls: 'btn-ghost' },
+          { label: '先导出备份', cls: 'btn-ghost', onClick: function () { exportResources(); return false; } },
+          { label: '确认清空全部', cls: 'btn-danger-ghost', onClick: function () {
+            db.resources = [];
+            clearResourceSelection();
+            persist(); renderResources();
+            toast('资源库已清空，共删除 ' + ids.length + ' 项');
+          } }
+        ]);
+    });
+    $('#btnExportRes').addEventListener('click', exportResources);
     $('#btnImportRes').addEventListener('click', openImportWizard);
 
     // 日程卡

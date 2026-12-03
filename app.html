@@ -6,7 +6,7 @@
   <meta name="description" content="大东北旅行家 — 旅行社资源库管理、行程编排、自动算价、AI 方案生成与报价单导出一体化工具">
   <meta name="theme-color" content="#12304f">
   <title>大东北旅行家 · 智能报价工作台</title>
-  <link rel="stylesheet" href="css/main.css?v=4">
+  <link rel="stylesheet" href="css/main.css?v=5">
 </head>
 <body>
   <!-- 顶部栏 -->
@@ -109,6 +109,19 @@
             <button class="tab" data-type="other" type="button">其他</button>
           </div>
           <input type="search" id="resSearch" class="search-input" placeholder="搜索资源名称 / 城市 / 亮点" aria-label="搜索资源">
+        </div>
+        <div class="res-manage-bar" id="resManageBar">
+          <div class="res-manage-info">
+            <span class="res-manage-title">批量管理</span>
+            <span class="res-manage-count" id="resSelectedCount">已选 0 项</span>
+            <span class="res-manage-hint" id="resVisibleCount">当前显示 0 项</span>
+          </div>
+          <div class="res-manage-actions">
+            <button class="btn btn-ghost btn-sm" id="btnResSelectAll" type="button">全选当前结果</button>
+            <button class="btn btn-ghost btn-sm" id="btnResDeselectAll" type="button">取消全选</button>
+            <button class="btn btn-danger-ghost btn-sm" id="btnResDeleteSelected" type="button" disabled title="部分删除：仅删除勾选的资源">删除所选</button>
+            <button class="btn btn-danger-ghost btn-sm" id="btnResDeleteAll" type="button" title="删除资源库中的全部资源">全部删除</button>
+          </div>
         </div>
         <div class="panel">
           <div class="table-wrap"><table class="data-table" id="resTable"></table></div>
@@ -300,12 +313,12 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="js/store.js?v=4"></script>
-  <script src="js/season.js?v=4"></script>
-  <script src="js/pricing.js?v=4"></script>
-  <script src="js/importer.js?v=4"></script>
-  <script src="js/ai.js?v=4"></script>
-  <script src="js/exporter.js?v=4"></script>
-  <script src="js/app.js?v=4"></script>
+  <script src="js/store.js?v=5"></script>
+  <script src="js/season.js?v=5"></script>
+  <script src="js/pricing.js?v=5"></script>
+  <script src="js/importer.js?v=5"></script>
+  <script src="js/ai.js?v=5"></script>
+  <script src="js/exporter.js?v=5"></script>
+  <script src="js/app.js?v=5"></script>
 </body>
 </html>

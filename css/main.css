@@ -89,6 +89,20 @@ textarea{resize:vertical;line-height:1.5}
 .tab.active{background:var(--brand);color:#fff;border-color:var(--brand)}
 .search-input{max-width:280px}
 
+/* ---------- 资源库批量管理 ---------- */
+.res-manage-bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:9px 12px;margin-bottom:12px}
+.res-manage-info{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px}
+.res-manage-title{font-weight:700;color:var(--brand)}
+.res-manage-count{font-weight:700;color:var(--danger);background:var(--danger-soft);border-radius:12px;padding:2px 9px}
+.res-manage-hint{color:var(--muted)}
+.res-manage-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.res-manage-actions .btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+.res-check{width:15px;height:15px;cursor:pointer;accent-color:var(--brand-2);margin:0;vertical-align:middle}
+.data-table th.res-check-col,.data-table td.res-check-col{width:38px;text-align:center;padding-left:6px;padding-right:6px}
+.data-table tbody tr.res-selected{background:#eff6ff}
+.data-table tbody tr.res-selected td{border-bottom-color:#bfdbfe}
+.delete-preview{max-height:150px;overflow:auto;background:#f8fafc;border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-size:12px;line-height:1.8;color:#374151;margin:8px 0}
+
 /* ---------- 表格 ---------- */
 .table-wrap{overflow-x:auto}
 .data-table{width:100%;border-collapse:collapse;font-size:12.5px;min-width:560px}

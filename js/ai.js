@@ -34,7 +34,8 @@
     return list.slice(0, limit || 1);
   }
 
-  function makeItem(res, qty, note, markup) {
+  function makeItem(res, qty, note, markup, mode) {
+    var m = mode || res.mode || (global.Store && global.Store.defaultMode ? global.Store.defaultMode(res.type) : 'manual');
     return {
       id: global.Store.uid('item'),
       type: res.type,
@@ -43,6 +44,7 @@
       cost: num(res.cost),
       sale: Math.round(num(res.cost) * num(markup) * 100) / 100,
       qty: qty,
+      mode: m,
       unit: res.unit || '项',
       pricing: res.pricing === 'perPerson' ? 'perPerson' : 'fixed',
       note: note || ''
@@ -98,7 +100,7 @@
           items.push(makeItem(guide, 1, '地接讲解', scheme.markup));
         }
         if (hotel) {
-          items.push(makeItem(hotel, rooms, rooms + '间 × 1晚', scheme.markup));
+          items.push(makeItem(hotel, 1, rooms + '间 × 1晚（按人数自动带出）', scheme.markup, 'rooms'));
         }
         if (meal && !isLast) {
           items.push(makeItem(meal, 1, '团队餐', scheme.markup));
